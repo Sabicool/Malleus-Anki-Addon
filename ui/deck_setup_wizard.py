@@ -1,8 +1,9 @@
 """
-Malleus Deck Setup wizard
+Malleus Setup & Tour
 Walks a user onto the AnkiCollab copy of the Malleus deck, doing each step
-for them.  deck_setup.py holds the detection and the actions; this file is
-the window and the startup prompts.
+for them, then offers a tour of the add-on (setup_tour.py).  deck_setup.py
+holds the detection and the actions; this file is the window and the
+startup prompts.
 
 The wizard works out a plan from where the user is (see deck_setup.detect):
 
@@ -33,6 +34,7 @@ from aqt.qt import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
 from aqt.utils import tooltip
 
 from .. import deck_setup as ds
+from .setup_tour import TourPages, TOUR_STEPS, TOUR_PLAN
 
 try:
     from .styles import apply_malleus_style, make_header, COLORS
@@ -58,6 +60,7 @@ STEPS = {
     "download": "Download Malleus",
     "save":     "Save to AnkiWeb",
     "finish":   "All done",
+    **TOUR_STEPS,
 }
 
 # One line each for the welcome page's "here's what will happen" list.
@@ -114,19 +117,28 @@ def _bullets(lines) -> str:
     return f"<ul style='margin-left:-20px'>{items}</ul>"
 
 
-class DeckSetupWizard(QDialog):
+class DeckSetupWizard(TourPages, QDialog):
 
-    def __init__(self, parent=None, resumed=False):
+    def __init__(self, parent=None, resumed=False, tour=False):
         super().__init__(parent or mw)
-        self.setWindowTitle("Malleus Deck Setup")
-        self.setMinimumSize(780, 520)
+        self.setWindowTitle("Malleus Setup & Tour")
+        self.setMinimumSize(820, 640)
         apply_malleus_style(self)
 
         self.resumed = resumed
-        self.info = ds.detect()
-        self.settings = self.info["settings"]
-        self.key = self.info["deck_key"]
-        self.plan = build_plan(self.info)
+        if tour:
+            # The tour works whether or not the deck setup is switched on.
+            try:
+                self.info = ds.detect()
+            except Exception as e:
+                print(f"Malleus: couldn't check the deck setup: {e}")
+                self.info = {"ankiweb": False}
+            self.plan = list(TOUR_PLAN)
+        else:
+            self.info = ds.detect()
+            self.plan = build_plan(self.info)
+        self.settings = self.info.get("settings") or ds.load_settings()
+        self.key = self.settings.get("deck_key", "")
         self.current = None
         self.done_steps = set()
         self.skipped = set()
@@ -149,19 +161,16 @@ class DeckSetupWizard(QDialog):
     # ── Layout ──────────────────────────────────────────────────────────────
 
     def _build_ui(self):
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        outer.addWidget(make_header(
-            "Malleus Deck Setup",
-            subtitle="Get the Malleus deck through AnkiCollab",
-            logo_path=_LOGO if os.path.exists(_LOGO) else None,
-        ))
+        self.outer = QVBoxLayout(self)
+        self.outer.setContentsMargins(0, 0, 0, 0)
+        self.outer.setSpacing(0)
+        self.header = None
+        self._set_header()
 
         body = QHBoxLayout()
         body.setContentsMargins(18, 14, 18, 16)
         body.setSpacing(20)
-        outer.addLayout(body, 1)
+        self.outer.addLayout(body, 1)
 
         # Step list
         self.sidebar = QVBoxLayout()
@@ -169,15 +178,7 @@ class DeckSetupWizard(QDialog):
         side = QWidget()
         side.setFixedWidth(200)
         side.setLayout(self.sidebar)
-        self.step_labels = {}
-        for step in self.plan:
-            label = QLabel()
-            label.setTextFormat(Qt.TextFormat.RichText)
-            label.setWordWrap(True)   # a long name plus "(skipped)" can outgrow the column
-            label.linkActivated.connect(lambda _=None, s=step: self._go_back(s))
-            self.sidebar.addWidget(label)
-            self.step_labels[step] = label
-        self.sidebar.addStretch()
+        self._build_sidebar()
         body.addWidget(side)
 
         line = QWidget()
@@ -236,6 +237,36 @@ class DeckSetupWizard(QDialog):
         page.addLayout(self.buttons)
         body.addLayout(page, 1)
 
+    def _set_header(self):
+        if self.plan[0] in TOUR_STEPS:
+            title, subtitle = "Malleus Add-on Tour", "Get to know the Malleus add-on"
+        else:
+            title, subtitle = "Malleus Deck Setup", "Get the Malleus deck through AnkiCollab"
+        header = make_header(title, subtitle=subtitle,
+                             logo_path=_LOGO if os.path.exists(_LOGO) else None)
+        if self.header is not None:
+            self.outer.removeWidget(self.header)
+            self.header.deleteLater()
+        self.outer.insertWidget(0, header)
+        self.header = header
+
+    def _build_sidebar(self):
+        self._clear_layout(self.sidebar)
+        self.step_labels = {}
+        for step in self.plan:
+            if step == TOUR_PLAN[0] and self.plan[0] not in TOUR_STEPS:
+                heading = QLabel("Tour")
+                heading.setStyleSheet("color: gray; font-size: 11px; font-weight: 600;"
+                                      " margin-top: 8px;")
+                self.sidebar.addWidget(heading)
+            label = QLabel()
+            label.setTextFormat(Qt.TextFormat.RichText)
+            label.setWordWrap(True)   # a long name plus "(skipped)" can outgrow the column
+            label.linkActivated.connect(lambda _=None, s=step: self._go_back(s))
+            self.sidebar.addWidget(label)
+            self.step_labels[step] = label
+        self.sidebar.addStretch()
+
     def _step_name(self, step):
         # Without an AnkiWeb account the first step only backs up.
         if step == "prepare" and not self.info["ankiweb"]:
@@ -248,6 +279,12 @@ class DeckSetupWizard(QDialog):
             name = self._step_name(step)
             if step == self.current:
                 label.setText(f"<span style='color:{accent}; font-weight:700'>›&nbsp; {name}</span>")
+            elif step in TOUR_STEPS and step in self.done_steps:
+                label.setText(f"<span style='color:#3a9a5a'>✓</span>&nbsp; <a href='#' "
+                              f"style='color:{accent}; text-decoration:none'>{name}</a>")
+            elif step in TOUR_STEPS:
+                label.setText(f"<span style='color:gray'>○</span>&nbsp; <a href='#' "
+                              f"style='color:{accent}; text-decoration:none'>{name}</a>")
             elif self._can_go_back(step):
                 mark = ("<span style='color:gray'>–</span>" if step in self.skipped
                         else "<span style='color:#3a9a5a'>✓</span>")
@@ -324,6 +361,9 @@ class DeckSetupWizard(QDialog):
     _POINT_OF_NO_RETURN = ("prepare", "ankihub", "aside", "download")
 
     def _can_go_back(self, step):
+        # Tour pages only show things, so any of them can be opened any time.
+        if step in TOUR_STEPS:
+            return step != self.current and step in self.plan
         return (step in self._REVISITABLE and step != self.current and not self.busy
                 and (step in self.done_steps or step in self.skipped)
                 and not any(s in self.done_steps or s == self.current
@@ -331,8 +371,11 @@ class DeckSetupWizard(QDialog):
 
     def _go_back(self, step):
         if self._can_go_back(step):
-            self.skipped.discard(step)
-            self.done_steps.discard(step)
+            if step in TOUR_STEPS:
+                self.done_steps.add(self.current)
+            else:
+                self.skipped.discard(step)
+                self.done_steps.discard(step)
             self.go(step)
 
     def next(self):
@@ -387,7 +430,8 @@ class DeckSetupWizard(QDialog):
 
         self._page(title, text,
                    primary=("Continue" if self.resumed else "Start", self.next),
-                   secondary=("Not now", self.close))
+                   secondary=("Not now", self.close),
+                   link=("Just show me the add-on", self._tour_only))
 
     # Install ----------------------------------------------------------------
 
@@ -822,8 +866,12 @@ class DeckSetupWizard(QDialog):
         if "download" in self.done_steps:
             text += f"<p>{STATS_ASK}</p>"
         text += "<p></p>" + _bullets(notes)
+        text += ("<p>New to the Malleus add-on? Take a two-minute tour of finding and "
+                 "making cards, and choose a few settings.</p>")
+        ds.update_state(tour_offered=True)
         self._page("You're all set" if scenario != "done" or self.summary else "Malleus is set up",
-                   text, primary=("Done", self._finish))
+                   text, primary=("Take the tour", self._start_tour),
+                   secondary=("Done", self._finish))
 
         if ds.addon_status(ds.ANKICOLLAB_ADDON_ID) == "loaded":
             self.auto_update = QCheckBox("Check for Malleus updates every time Anki starts")
@@ -903,35 +951,66 @@ class DeckSetupWizard(QDialog):
         button.setEnabled(False)
         button.setText("Deleted")
 
-    def _finish(self):
+    def _save_auto_update(self):
         if self.auto_update is not None:
             try:
                 ds.collab_set_update_on_startup(self.auto_update.isChecked())
             except Exception as e:
                 print(f"Malleus: couldn't change AnkiCollab's startup setting: {e}")
+            self.auto_update = None
+
+    def _finish(self):
+        self._save_auto_update()
         self.accept()
+
+    # ── Tour ────────────────────────────────────────────────────────────────
+
+    def _start_tour(self):
+        """From the finish page: carry on into the tour in this window."""
+        self._save_auto_update()
+        self.done_steps.add(self.current)
+        self.plan = [s for s in self.plan if s not in TOUR_STEPS] + TOUR_PLAN
+        self._build_sidebar()
+        self.go(TOUR_PLAN[0])
+
+    def _tour_only(self):
+        """From the welcome page, before anything has changed."""
+        self.plan = list(TOUR_PLAN)
+        self.done_steps.clear()
+        self.skipped.clear()
+        self._set_header()
+        self._build_sidebar()
+        self.go(TOUR_PLAN[0])
+
+    def _switch_to_setup(self):
+        self.current = None   # no "take the tour again" tooltip on the way out
+        self.close()
+        QTimer.singleShot(0, lambda: open_wizard())
 
     # ── Closing ─────────────────────────────────────────────────────────────
 
     def _on_closed(self, _result):
         self._poll.stop()
+        if self.current is None:
+            return
         if self.current == "download" and self.busy:
             tooltip("AnkiCollab carries on downloading Malleus in the background.",
                     parent=mw, period=5000)
+        elif self.current in TOUR_STEPS:
+            if self.current != TOUR_PLAN[-1]:
+                tooltip("You can take the tour again any time from "
+                        "Tools → Malleus Setup & Tour.", parent=mw, period=5000)
         elif self.current not in ("finish", "welcome"):
             tooltip("You can finish setting up Malleus any time from "
-                    "Tools → Malleus Deck Setup.", parent=mw, period=5000)
+                    "Tools → Malleus Setup & Tour.", parent=mw, period=5000)
 
 
 # ── Opening ─────────────────────────────────────────────────────────────────
 
-def open_wizard(resumed=False):
+def open_wizard(resumed=False, tour=False):
     global _wizard
-    if not ds.is_available():
-        from aqt.utils import showInfo
-        showInfo("The Malleus deck isn't on AnkiCollab just yet. This setup will be "
-                 "ready as soon as it is.", title="Malleus Deck Setup")
-        return
+    if not tour and not ds.is_available():
+        tour = True   # nothing to set up yet, but the tour still helps
     if _wizard is not None:
         try:
             if _wizard.isVisible():
@@ -940,8 +1019,37 @@ def open_wizard(resumed=False):
                 return
         except RuntimeError:
             pass
-    _wizard = DeckSetupWizard(mw, resumed=resumed)
+    _wizard = DeckSetupWizard(mw, resumed=resumed, tour=tour)
     _wizard.show()
+
+
+def open_from_menu():
+    """Tools → Malleus Setup & Tour: the deck setup while there's something
+    left to do, otherwise the tour."""
+    tour = True
+    if ds.is_available():
+        try:
+            info = ds.detect()
+            tour = info["scenario"] == "done" and info["collab_logged_in"]
+        except Exception as e:
+            print(f"Malleus: couldn't check the deck setup: {e}")
+    open_wizard(tour=tour)
+
+
+def _offer_tour_once():
+    """Once per profile, for people who never reach the setup's finish page
+    (set up before the tour existed, or not using the deck setup)."""
+    if ds.get_state().get("tour_offered"):
+        return
+    ds.update_state(tour_offered=True)
+    answer = _ask(
+        "Get to know the Malleus add-on",
+        "<p>Take a two-minute tour of what the add-on can do: finding cards on a "
+        "topic, making new ones, and a few settings worth choosing.</p>"
+        "<p>You can open it any time from <b>Tools → Malleus Setup & Tour</b>.</p>",
+        "Show me", later_label="Not now", never=False)
+    if answer == "go":
+        open_wizard(tour=True)
 
 
 # ── Startup prompts ─────────────────────────────────────────────────────────
@@ -1023,7 +1131,10 @@ def _ask(title, text, go_label, later_label="Remind me later", never=True):
 
 def startup_check():
     """Run once a profile is open and the published settings are fresh."""
-    if not mw.col or not ds.is_available():
+    if not mw.col:
+        return
+    if not ds.is_available():
+        _offer_tour_once()
         return
     state = ds.get_state()
     if state.get("resume"):
@@ -1048,13 +1159,17 @@ def startup_check():
                 "Sign in", later_label="Not now", never=False)
             if answer == "go":
                 open_wizard()
+        else:
+            _offer_tour_once()
         return
 
     if scenario == "new" and not info["settings"].get("prompt_new_users", True):
+        _offer_tour_once()
         return
     # Being on both is the one case that can damage the deck, so it can be
     # snoozed but not silenced.
     if scenario != "dual" and state.get("never_ask"):
+        _offer_tour_once()
         return
     if now < state.get("snooze_until", 0):
         return

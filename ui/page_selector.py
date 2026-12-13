@@ -1061,6 +1061,7 @@ class NotionPageSelector(QDialog):
         # (self._last_checked_yield).  _paint_mode() styles it per mode.
         yield_segment = QWidget()
         yield_segment.setObjectName("yield_segment")
+        self.yield_segment = yield_segment
         yield_segment_layout = QHBoxLayout(yield_segment)
         yield_segment_layout.setContentsMargins(0, 0, 0, 0)
         yield_segment_layout.setSpacing(0)
@@ -1153,9 +1154,9 @@ class NotionPageSelector(QDialog):
         self._find_actions = QWidget()
         find_row = QHBoxLayout(self._find_actions)
         find_row.setContentsMargins(0, 4, 0, 0)
-        find_cards_button = QPushButton("Find Cards")
-        find_cards_button.clicked.connect(self.search_cards)
-        find_row.addWidget(find_cards_button)
+        self.find_cards_button = QPushButton("Find Cards")
+        self.find_cards_button.clicked.connect(self.search_cards)
+        find_row.addWidget(self.find_cards_button)
 
         self._tag_actions = QWidget()
         tag_row = QHBoxLayout(self._tag_actions)
@@ -3527,9 +3528,25 @@ class NotionPageSelector(QDialog):
         with it (e.g. "... (AU/NZ)"), else fall back to the current deck so
         the user still gets their card rather than a traceback.
         """
+        deck = self.find_target_deck(deck_name)
+        if deck is not None:
+            return deck
+
+        deck = mw.col.decks.current()
+        tooltip(
+            f"Deck \"{deck_name}\" not found, so using \"{deck['name']}\". "
+            "Set deck_name in the add-on config to change this.",
+            period=6000,
+        )
+        return deck
+
+    @classmethod
+    def find_target_deck(cls, deck_name):
+        """The deck _resolve_target_deck picks, or None where it would fall
+        back to the current deck.  Also used by the add-on tour."""
         decks = mw.col.decks
         if (deck_name or DEFAULT_DECK_NAME) == DEFAULT_DECK_NAME:
-            deck = self._malleus_home_deck()
+            deck = cls._malleus_home_deck()
             if deck is not None:
                 return deck
 
@@ -3548,14 +3565,7 @@ class NotionPageSelector(QDialog):
                     return decks.get(matches[0].id)
                 if matches:
                     break
-
-        deck = decks.current()
-        tooltip(
-            f"Deck \"{deck_name}\" not found, so using \"{deck['name']}\". "
-            "Set deck_name in the add-on config to change this.",
-            period=6000,
-        )
-        return deck
+        return None
 
     @staticmethod
     def _malleus_home_deck():

@@ -300,11 +300,19 @@ malleus_add_card_action = QAction("Malleus Find/Add Cards", mw)
 malleus_add_card_action.triggered.connect(show_page_selector)
 mw.form.menuTools.addAction(malleus_add_card_action)
 
-# Getting the Malleus deck through AnkiCollab (and off AnkiHub)
-from .ui.deck_setup_wizard import open_wizard, on_profile_open as deck_setup_on_profile_open
-deck_setup_action = QAction("Malleus Deck Setup (AnkiCollab)...", mw)
-deck_setup_action.triggered.connect(lambda: open_wizard())
+# Getting the Malleus deck through AnkiCollab (and off AnkiHub), then a tour
+from .ui.deck_setup_wizard import open_from_menu, on_profile_open as deck_setup_on_profile_open
+from .ui.setup_tour import set_addon_config
+set_addon_config(config)
+deck_setup_action = QAction("Malleus Setup && Tour...", mw)
+deck_setup_action.triggered.connect(lambda: open_from_menu())
 mw.form.menuTools.addAction(deck_setup_action)
+
+# Changes saved in Anki's config editor reach the shared config straight away
+def _on_config_saved(new_config):
+    config.clear()
+    config.update(new_config)
+mw.addonManager.setConfigUpdatedAction(__name__, _on_config_saved)
 from aqt.gui_hooks import profile_did_open
 profile_did_open.append(deck_setup_on_profile_open)
 
