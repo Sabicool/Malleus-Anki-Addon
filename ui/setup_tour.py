@@ -341,6 +341,13 @@ class TourPages:
                 self.status.setText("The new shortcut works after you restart Anki.")
         keys.editingFinished.connect(save_shortcut)
 
+        on_top = QCheckBox("Keep the Page Selector in front of the Browser and Add Cards")
+        on_top.setToolTip("Turn off to let it drop behind when you click the window "
+                          "underneath; the shortcut brings it back.")
+        on_top.setChecked(bool(config.get("page_selector_on_top", True)))
+        on_top.toggled.connect(lambda on: _save_config(page_selector_on_top=on))
+        self.extra.addWidget(on_top)
+
         self._heading("Search results")
         counts = QCheckBox("Show how many of your cards have each topic (slower)")
         counts.setChecked(bool(config.get("show_card_counts")))

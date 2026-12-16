@@ -79,8 +79,37 @@ def show_page_selector(parent=None):
         dialog.finished.connect(on_dialog_finished)
 
     parent._malleus_dialogs.append(dialog)
+
+    # The dialog is its own window, so the parent's shortcut doesn't fire while
+    # the dialog has focus. Give the dialog the same key so it closes itself.
+    close_shortcut = QShortcut(QKeySequence(config.get('shortcut', 'Ctrl+Alt+M')), dialog)
+    close_shortcut.activated.connect(dialog.close)
+
     dialog.show()
     return dialog
+
+def toggle_page_selector(parent=None):
+    """Close the page selector if it's open for this window, otherwise open it"""
+    from aqt.qt import QWidget
+    if parent is None or not isinstance(parent, QWidget):
+        parent = mw
+    open_dialogs = [
+        d for d in getattr(parent, '_malleus_dialogs', [])
+        if not sip.isdeleted(d) and d.isVisible()
+    ]
+    if open_dialogs:
+        # A free-floating selector (page_selector_on_top off) may be hidden
+        # behind this window: bring it forward. Pressing the shortcut again from
+        # inside the selector closes it.
+        free = [d for d in open_dialogs if d.is_free_window()]
+        if free:
+            free[-1].raise_()
+            free[-1].activateWindow()
+            return free[-1]
+        for d in open_dialogs:
+            d.close()
+        return None
+    return show_page_selector(parent)
 
 def download_github_cache(browser=None):
     """Download cache from GitHub repository and update cache from Notion"""
@@ -119,7 +148,7 @@ def register_shortcut(window):
     def trigger():
         target_window = weak_window()
         if target_window and not sip.isdeleted(target_window):
-            show_page_selector(target_window)
+            toggle_page_selector(target_window)
 
     shortcut.activated.connect(trigger)
 

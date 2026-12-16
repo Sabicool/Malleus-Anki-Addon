@@ -177,6 +177,10 @@ def load_config():
         config['remember_subtag_selection'] = False  # pre-select last subtag on result rows
         mw.addonManager.writeConfig(__name__.split('.')[0], config)
 
+    if 'page_selector_on_top' not in config:
+        config['page_selector_on_top'] = True  # keep the page selector above its window
+        mw.addonManager.writeConfig(__name__.split('.')[0], config)
+
     if 'find_yields' not in config:
         # Find Cards yield filter; the dialog writes changes back here.
         config['find_yields'] = ['High', 'Medium', 'Untagged']

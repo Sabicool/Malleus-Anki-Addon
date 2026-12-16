@@ -8,7 +8,8 @@ from aqt.qt import (QDialog, QVBoxLayout, QHBoxLayout, QComboBox,
                     QWidget, QCheckBox, QButtonGroup, QRadioButton,
                     QLabel, QFrame, QTimer, Qt, QUrl, QWidget as QWidgetBase,
                     QKeyEvent, QColor, QPalette, QPixmap, QIcon, QSize, QMenu,
-                    QSizePolicy, QApplication, QLayout, QRect, QPoint)
+                    QSizePolicy, QApplication, QLayout, QRect, QPoint,
+                    QObject, QEvent)
 from aqt.browser import Browser
 from aqt.addcards import AddCards
 from aqt.editcurrent import EditCurrent
@@ -703,6 +704,28 @@ from ..tag_utils import (simplify_tags_by_page, get_subtag_from_tag,
                          get_subtags_with_normalization)
 
 
+class _CloseWithParent(QObject):
+    """Closes a free-floating page selector when the window it belongs to closes."""
+
+    def __init__(self, dialog, window):
+        super().__init__(dialog)
+        self._dialog = dialog
+        window.installEventFilter(self)
+        window.destroyed.connect(self._close_dialog)
+
+    def _close_dialog(self, *_):
+        try:
+            self._dialog.close()
+        except RuntimeError:
+            pass  # dialog already deleted
+
+    def eventFilter(self, obj, event):
+        # A non-spontaneous hide is the window closing; minimising is spontaneous.
+        if event.type() == QEvent.Type.Hide and not event.spontaneous():
+            self._close_dialog()
+        return False
+
+
 class NotionPageSelector(QDialog):
     # Session-level memory (class variables persist across dialog instances
     # until Anki closes).  Restoring them on open is gated behind the
@@ -723,7 +746,17 @@ class NotionPageSelector(QDialog):
     def __init__(self, parent, notion_cache, config):
         if parent is not None and not isinstance(parent, QWidget):
             parent = mw
-        super().__init__(parent)
+        # A Qt child dialog always stays above its parent window. With
+        # page_selector_on_top off, open as a free window instead (so clicking
+        # Add Cards/Browser brings that window in front) but keep reporting the
+        # original window from parent(), which the rest of the dialog relies on.
+        self._free_parent = None
+        if parent is not None and not config.get('page_selector_on_top', True):
+            self._free_parent = parent
+            super().__init__(None)
+            self._close_with_parent = _CloseWithParent(self, parent)
+        else:
+            super().__init__(parent)
 
         # Initialize current_note first
         self.current_note = None
@@ -761,6 +794,15 @@ class NotionPageSelector(QDialog):
         self._mode = self._initial_mode()
         self.setup_ui()
         apply_malleus_style(self)
+
+    def parent(self):
+        if self._free_parent is not None:
+            return self._free_parent
+        return super().parent()
+
+    def is_free_window(self) -> bool:
+        """True when the dialog isn't held above its window (page_selector_on_top off)"""
+        return self._free_parent is not None
 
     def has_notes_to_process(self):
         """Check if there are notes available to process"""

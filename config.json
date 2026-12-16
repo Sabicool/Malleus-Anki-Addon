@@ -10,6 +10,7 @@
   "card_count_threshold": 10,
   "remember_yield_selection": false,
   "remember_subtag_selection": false,
+  "page_selector_on_top": true,
   "find_yields": ["High", "Medium", "Untagged"],
   "exclude_region_features": []
 }

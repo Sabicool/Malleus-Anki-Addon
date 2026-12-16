@@ -147,6 +147,21 @@ under the same subtag (e.g. a Management run).
 
 ---
 
+## `page_selector_on_top`
+**Default:** `true`
+
+When `true`, the Page Selector stays in front of the window it was opened from (the
+Browser, Add Cards or Edit window), so you can click notes in the Browser while it
+stays visible. Set it to `false` to let the Page Selector drop behind when you click
+the window underneath; pressing the `shortcut` then brings it back to the front, and
+pressing it again from the Page Selector closes it.
+
+```
+"page_selector_on_top": true
+```
+
+---
+
 ## `find_yields`
 **Default:** `["High", "Medium", "Untagged"]`
 
