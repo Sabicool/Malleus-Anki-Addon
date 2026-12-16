@@ -84,6 +84,11 @@ def show_page_selector(parent=None):
     # the dialog has focus. Give the dialog the same key so it closes itself.
     close_shortcut = QShortcut(QKeySequence(config.get('shortcut', 'Ctrl+Alt+M')), dialog)
     close_shortcut.activated.connect(dialog.close)
+    # On macOS the stay-on-top selector is a tool window, which shares "active"
+    # with its window, so this and that window's shortcut both match and Qt
+    # reports the key as ambiguous instead of activated. Either one closing the
+    # selector is what we want, so handle that case too.
+    close_shortcut.activatedAmbiguously.connect(dialog.close)
 
     dialog.show()
     return dialog
@@ -151,6 +156,7 @@ def register_shortcut(window):
             toggle_page_selector(target_window)
 
     shortcut.activated.connect(trigger)
+    shortcut.activatedAmbiguously.connect(trigger)  # see show_page_selector
 
     if not hasattr(window, '_malleus_shortcuts'):
         window._malleus_shortcuts = []

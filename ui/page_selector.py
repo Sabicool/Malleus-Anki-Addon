@@ -9,7 +9,7 @@ from aqt.qt import (QDialog, QVBoxLayout, QHBoxLayout, QComboBox,
                     QLabel, QFrame, QTimer, Qt, QUrl, QWidget as QWidgetBase,
                     QKeyEvent, QColor, QPalette, QPixmap, QIcon, QSize, QMenu,
                     QSizePolicy, QApplication, QLayout, QRect, QPoint,
-                    QObject, QEvent)
+                    QObject, QEvent, QKeySequence)
 from aqt.browser import Browser
 from aqt.addcards import AddCards
 from aqt.editcurrent import EditCurrent
@@ -18,6 +18,7 @@ from ..utils import malleus_tooltip
 from PyQt6.QtGui import QDesktopServices
 import os
 import re as _re
+import sys
 import anki.notes
 
 
@@ -754,9 +755,26 @@ class NotionPageSelector(QDialog):
         if parent is not None and not config.get('page_selector_on_top', True):
             self._free_parent = parent
             super().__init__(None)
+            # A parentless *dialog* still gets tied by Qt to whichever window is
+            # active when it opens, which keeps it above that window on macOS.
+            # Make it a plain window instead, and drop that tie in showEvent.
+            self.setWindowFlags(Qt.WindowType.Window
+                                | Qt.WindowType.WindowTitleHint
+                                | Qt.WindowType.WindowSystemMenuHint
+                                | Qt.WindowType.WindowMinMaxButtonsHint
+                                | Qt.WindowType.WindowCloseButtonHint)
+            self.winId()  # create the native window now so the tie can be cleared before it shows
+            if self.windowHandle() is not None:
+                self.windowHandle().setTransientParent(None)
             self._close_with_parent = _CloseWithParent(self, parent)
         else:
             super().__init__(parent)
+            # On Windows/Linux a dialog stays above the window it belongs to, but
+            # macOS doesn't keep it there. A tool window floats above Anki's
+            # windows (and hides while you're in another app), which gives the
+            # same result.
+            if sys.platform == 'darwin':
+                self.setWindowFlag(Qt.WindowType.Tool, True)
 
         # Initialize current_note first
         self.current_note = None
@@ -799,6 +817,13 @@ class NotionPageSelector(QDialog):
         if self._free_parent is not None:
             return self._free_parent
         return super().parent()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._free_parent is not None:
+            handle = self.windowHandle()
+            if handle is not None and handle.transientParent() is not None:
+                handle.setTransientParent(None)
 
     def is_free_window(self) -> bool:
         """True when the dialog isn't held above its window (page_selector_on_top off)"""
@@ -1752,6 +1777,14 @@ class NotionPageSelector(QDialog):
         """
         key = event.key()
         Qt_Key = Qt.Key
+
+        # Fallback for the open/close shortcut if no QShortcut caught it
+        sc = QKeySequence(self.config.get('shortcut', 'Ctrl+Alt+M'))
+        if (not sc.isEmpty() and QKeySequence(event.keyCombination()).matches(sc)
+                == QKeySequence.SequenceMatch.ExactMatch):
+            self.close()
+            event.accept()
+            return
 
         checkboxes = self._get_result_checkboxes()
 
