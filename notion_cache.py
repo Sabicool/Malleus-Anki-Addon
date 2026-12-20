@@ -917,6 +917,15 @@ class NotionCache:
             f"{database_id}.json", self.get_cache_path(database_id), database_id
         )
 
+    def tag_aliases_path(self) -> Path:
+        return self.cache_dir / "_tag_aliases.json"
+
+    def download_tag_aliases_from_github(self) -> bool:
+        """The retired-tag table (tag_aliases.py) the maintainer Tag Audit uses.
+        Only fetched when the audit opens, never for students."""
+        return self._download_github_json(
+            "_tag_aliases.json", self.tag_aliases_path(), "_tag_aliases")
+
     def _download_raw_seed_from_github(self, database_id: str) -> bool:
         """Download the CI-published raw-graph seed (cache/_raw_<id>.json) for a
         generated database, plus the cross-ref baselines its generator needs.

@@ -27,6 +27,11 @@ jobs:
         NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
       run: python update_cache.py
 
+    # Before the commit, so HEAD still holds yesterday's caches: any tag that
+    # was generated yesterday but isn't today goes into the retired-tag table.
+    - name: Record retired tags
+      run: python tag_aliases.py update
+
     - name: Commit and push if changes
       run: |
         git config --local user.email "github-actions[bot]@users.noreply.github.com"

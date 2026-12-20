@@ -116,6 +116,17 @@ def toggle_page_selector(parent=None):
         return None
     return show_page_selector(parent)
 
+def show_tag_audit(parent=None):
+    """The maintainers' Tag Audit window (one per session; raised if open)."""
+    from .ui.tag_audit_dialog import open_tag_audit
+    existing = getattr(mw, '_malleus_tag_audit', None)
+    if existing is not None and not sip.isdeleted(existing) and existing.isVisible():
+        existing.raise_()
+        existing.activateWindow()
+        return existing
+    mw._malleus_tag_audit = open_tag_audit(parent or mw, notion_cache, config, addon_dir)
+    return mw._malleus_tag_audit
+
 def download_github_cache(browser=None):
     """Download cache from GitHub repository and update cache from Notion"""
     from .cache_updater import perform_cache_update
@@ -204,6 +215,14 @@ def setup_browser_menu(browser):
     update_cache_action.setText("Update Malleus Database Cache")
     notion_menu.addAction(update_cache_action)
     update_cache_action.triggered.connect(lambda _, b=browser: download_github_cache(b))
+
+    # Maintainers only: off unless "maintainer_mode": true is set in the config.
+    if config.get('maintainer_mode'):
+        notion_menu.addSeparator()
+        audit_action = QAction(browser)
+        audit_action.setText("Tag Audit (maintainers)…")
+        notion_menu.addAction(audit_action)
+        audit_action.triggered.connect(lambda _, b=browser: show_tag_audit(b))
 
     # Add to browser toolbar
     try:

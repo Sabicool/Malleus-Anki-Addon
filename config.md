@@ -197,3 +197,29 @@ The NZ / AUS buttons in the **🔍 Find cards** tab update this automatically: s
 **Not NZ** / **Not AUS** saves it, and turning it off removes it. This only affects searching and
 never changes card tags. **NZ only** / **AUS only** (in either tab) is never saved and starts off
 each time the Page Selector opens; in the **🏷 Create & tag** tab it adds the tag to cards.
+
+---
+
+## Maintainers only
+
+These don't appear in the default config. Add them by hand.
+
+### `maintainer_mode`
+**Default:** `false`
+
+Adds **Malleus → Tag Audit (maintainers)…** to the Browser. The audit finds every
+Malleus tag that no longer matches Notion (pages renamed, moved or deleted) and
+the eMedici, rotation and Geeky Medics tags a note's pages generate but the note
+is missing. It groups them into one change per tag, and applies the approved ones
+in batches so each batch can be pushed to AnkiCollab. Only notes on AnkiCollab
+are audited unless you untick that.
+
+```
+"maintainer_mode": true
+```
+
+### `tag_audit_batch_size`
+**Default:** `300`
+
+How many notes **Apply next batch** changes at a time. The Tag Audit window
+updates this for you.

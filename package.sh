@@ -56,6 +56,8 @@ PY_MODULES=(
   pharmacology_tags.py
   subjects_tags.py
   suggest_tags.py
+  tag_aliases.py       # retired-tag table (maintainer Tag Audit)
+  tag_audit.py         # maintainer Tag Audit logic
   tag_utils.py
   utils.py
 )
